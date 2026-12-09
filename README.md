@@ -32,10 +32,10 @@ Synced lyrics · crossfade · 5-band EQ · offline songs · podcasts · listenin
 
 <br>
 
-<a href="https://github.com/Hiroyki/Svara/releases/latest/download/Svara-Setup-2.0.0.exe"><img src="https://img.shields.io/badge/Windows-0078d4?style=for-the-badge&logo=windows11&logoColor=white" height="40" alt="Download for Windows"></a>
-<a href="https://github.com/Hiroyki/Svara/releases/latest/download/Svara-2.0.0.dmg"><img src="https://img.shields.io/badge/macOS-111111?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="Download for macOS"></a>
+<a href="https://github.com/Hiroyki/Svara/releases/latest/download/Svara-Setup-2.1.0.exe"><img src="https://img.shields.io/badge/Windows-0078d4?style=for-the-badge&logo=windows11&logoColor=white" height="40" alt="Download for Windows"></a>
+<a href="https://github.com/Hiroyki/Svara/releases/latest/download/Svara-2.1.0.dmg"><img src="https://img.shields.io/badge/macOS-111111?style=for-the-badge&logo=apple&logoColor=white" height="40" alt="Download for macOS"></a>
 <a href="#-download"><img src="https://img.shields.io/badge/Linux-e95420?style=for-the-badge&logo=linux&logoColor=white" height="40" alt="Download for Linux"></a>
-<a href="https://github.com/Hiroyki/Svara/releases/latest/download/Svara-2.0.0.apk"><img src="https://img.shields.io/badge/Android-3ddc84?style=for-the-badge&logo=android&logoColor=white" height="40" alt="Download for Android"></a>
+<a href="https://github.com/Hiroyki/Svara/releases/latest/download/Svara-2.1.0.apk"><img src="https://img.shields.io/badge/Android-3ddc84?style=for-the-badge&logo=android&logoColor=white" height="40" alt="Download for Android"></a>
 
 <sub>Windows 10/11 · macOS 13+ · Linux x86_64 & arm64 · Android 7.0+ · all-in-one, nothing else to install</sub>
 
@@ -96,11 +96,11 @@ There's no sign-up and no cloud: your library, playlists and listening history l
 
 | | Platform | File | Size |
 | :---: | --- | --- | --- |
-| 🪟 | **Windows 10 / 11** (64-bit) | [**Svara-Setup-2.0.0.exe**](https://github.com/Hiroyki/Svara/releases/latest/download/Svara-Setup-2.0.0.exe) | ~100 MB |
-| 🍎 | **macOS 13 Ventura or newer** (Apple Silicon & Intel) | [**Svara-2.0.0.dmg**](https://github.com/Hiroyki/Svara/releases/latest/download/Svara-2.0.0.dmg) | ~250 MB |
-| 🐧 | **Linux**: Debian, Ubuntu, Mint, Pop!_OS, Raspberry Pi OS | [**amd64 .deb**](https://github.com/Hiroyki/Svara/releases/latest/download/svara_2.0.0_amd64.deb) · [**arm64 .deb**](https://github.com/Hiroyki/Svara/releases/latest/download/svara_2.0.0_arm64.deb) | ~150 MB |
-| 🐧 | **Linux**: Fedora, Arch, openSUSE and any other distro | [**x86_64 .tar.gz**](https://github.com/Hiroyki/Svara/releases/latest/download/svara-2.0.0-linux-x86_64.tar.gz) · [**arm64 .tar.gz**](https://github.com/Hiroyki/Svara/releases/latest/download/svara-2.0.0-linux-arm64.tar.gz) | ~150 MB |
-| 🤖 | **Android 7.0 or newer** (64-bit phones & tablets) | [**Svara-2.0.0.apk**](https://github.com/Hiroyki/Svara/releases/latest/download/Svara-2.0.0.apk) | ~20 MB |
+| 🪟 | **Windows 10 / 11** (64-bit) | [**Svara-Setup-2.1.0.exe**](https://github.com/Hiroyki/Svara/releases/latest/download/Svara-Setup-2.1.0.exe) | ~100 MB |
+| 🍎 | **macOS 13 Ventura or newer** (Apple Silicon & Intel) | [**Svara-2.1.0.dmg**](https://github.com/Hiroyki/Svara/releases/latest/download/Svara-2.1.0.dmg) | ~250 MB |
+| 🐧 | **Linux**: Debian, Ubuntu, Mint, Pop!_OS, Raspberry Pi OS | [**amd64 .deb**](https://github.com/Hiroyki/Svara/releases/latest/download/svara_2.1.0_amd64.deb) · [**arm64 .deb**](https://github.com/Hiroyki/Svara/releases/latest/download/svara_2.1.0_arm64.deb) | ~150 MB |
+| 🐧 | **Linux**: Fedora, Arch, openSUSE and any other distro | [**x86_64 .tar.gz**](https://github.com/Hiroyki/Svara/releases/latest/download/svara-2.1.0-linux-x86_64.tar.gz) · [**arm64 .tar.gz**](https://github.com/Hiroyki/Svara/releases/latest/download/svara-2.1.0-linux-arm64.tar.gz) | ~150 MB |
+| 🤖 | **Android 7.0 or newer** (64-bit phones & tablets) | [**Svara-2.1.0.apk**](https://github.com/Hiroyki/Svara/releases/latest/download/Svara-2.1.0.apk) | ~20 MB |
 
 Every download is **all-in-one**: everything Svara needs (Python and yt-dlp, plus Deno and ffmpeg on desktop) is already inside. No Homebrew, no Terminal, no extra installs.
 
@@ -111,7 +111,7 @@ Every download is **all-in-one**: everything Svara needs (Python and yt-dlp, plu
 
 <br>
 
-1. Run **`Svara-Setup-2.0.0.exe`**.
+1. Run **`Svara-Setup-2.1.0.exe`**.
 2. Click **Next → Next → Install → Finish**. That's it.
 3. Svara opens on its own (leave *Run Svara* ticked) and appears in the Start menu, plus a desktop shortcut if you want one.
 
@@ -126,7 +126,7 @@ Every download is **all-in-one**: everything Svara needs (Python and yt-dlp, plu
 
 <br>
 
-1. Open **`Svara-2.0.0.dmg`** and drag **Svara** onto **Applications**.
+1. Open **`Svara-2.1.0.dmg`** and drag **Svara** onto **Applications**.
 2. Open Svara from Applications.
 3. The first time, macOS may say it can't verify the developer (Svara isn't notarised by Apple yet). Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
 
@@ -143,14 +143,14 @@ Every download is **all-in-one**: everything Svara needs (Python and yt-dlp, plu
 **Debian, Ubuntu, Mint, Pop!_OS, Raspberry Pi OS** (`.deb`):
 
 ```sh
-sudo apt install ./svara_2.0.0_amd64.deb   # or svara_2.0.0_arm64.deb
+sudo apt install ./svara_2.1.0_amd64.deb   # or svara_2.1.0_arm64.deb
 ```
 
 **Any other distro** (`.tar.gz`, no sudo needed):
 
 ```sh
-tar xf svara-2.0.0-linux-x86_64.tar.gz
-cd svara-2.0.0-linux-x86_64
+tar xf svara-2.1.0-linux-x86_64.tar.gz
+cd svara-2.1.0-linux-x86_64
 ./install.sh            # adds Svara to your app menu and the `svara` command
 ```
 
@@ -167,7 +167,7 @@ Then open **Svara** from your app menu, or run `svara`.
 
 <br>
 
-1. Download **`Svara-2.0.0.apk`** on your phone and open it.
+1. Download **`Svara-2.1.0.apk`** on your phone and open it.
 2. If Android asks, allow your browser or file manager to **install unknown apps**, then tap **Install**.
 3. Open Svara and allow notifications, so the player shows on your lock screen.
 
