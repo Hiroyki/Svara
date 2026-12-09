@@ -99,6 +99,9 @@ const I = {
   book: o(BOOK),
   bookF: f(BOOK),
   arrow: o('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'),
+  chevL: o('<path d="m15 6-6 6 6 6"/>'),
+  chevR: o('<path d="m9 6 6 6-6 6"/>'),
+  upload: o('<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/>'),
   home: o('<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>'),
   lib: o('<path d="M5 4v16"/><path d="M10 4v16"/><path d="m14.5 4.5 4.5 15"/>'),
   side: o('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/>'),
@@ -527,6 +530,7 @@ function load(i, play = true, at = 0) {
     }
   }
   audio._id = t.id;
+  retried = '';
   counted = false;
   audio.defaultPlaybackRate = audio.playbackRate = t.kind === 'pod' ? S.rate : 1;
   if (at) audio.currentTime = at;
@@ -894,11 +898,23 @@ onAudio('ended', () => {
   if (S.repeat === 'one') replay();
   else next(true);
 });
+// Lagu gagal: coba sekali lagi dulu (server buang URL/cache lama dan ambil yang baru), baru lewati.
+// Dulu langsung dilewati, padahal sering cuma URL YouTube yang basi atau cache yang rusak.
+let retried = '';
 onAudio('error', () => {
-  stopLoading();
-  if (!audio.src) return;
+  if (!audio.src) return stopLoading();
   const t = cur();
-  if (S.serverOk === false) return toast('Server Svara belum nyala, jalanin ./senandung dulu');
+  if (S.serverOk === false) { stopLoading(); return toast('Server Svara belum nyala, jalanin ./senandung dulu'); }
+  if (t?.vid && retried !== t.id && audio.src.includes('/api/yt/stream/')) {
+    retried = t.id;
+    const at = isFinite(audio.currentTime) ? audio.currentTime : 0;
+    $('#lcd').classList.add('loading');
+    audio.src = `/api/yt/stream/${t.vid}?retry=${Date.now()}`;
+    if (at > 1) audio.currentTime = at;
+    audio.play().catch(() => {});
+    return;
+  }
+  stopLoading();
   toast(t?.kind === 'pod' ? 'Episode ini gagal diputar' : `“${t?.title}” gagal diputar, lanjut ke berikutnya`);
   if (S.idx + 1 < S.queue.length) setTimeout(() => cur() === t && next(true), 1400);
 });
@@ -1696,6 +1712,7 @@ function toggleSaveColl(id) {
   if (i >= 0) S.savedColl.splice(i, 1);
   else S.savedColl.unshift(S.coll[id]);
   kv.set('savedColl', S.savedColl);
+  backupLib();
   toast(i >= 0 ? 'Dihapus dari koleksi' : S.coll[id]?.type === 'podcast' ? 'Langganan' : 'Disimpan ke koleksi');
   route(true);
 }
@@ -2112,7 +2129,7 @@ const VIEWS = {
     const loved = [...S.loved].filter((id) => T(id));
     const card = (href, art, title, n, drop, i) => `<a class="card c${i % 5} tilt" href="${href}" data-pl-drop="${drop}"><span class="card-art">${art}</span><span class="ct">${esc(title)}</span><span class="cs">${n}</span></a>`;
     const recent = Object.keys(S.plays).filter((id) => T(id)).sort((a, b) => S.plays[b].last - S.plays[a].last).slice(0, 30);
-    return header('Koleksi', `${S.playlists.length + 1} playlist · ${loved.length} favorit · ${S.savedColl.length} tersimpan`, `<div class="btns"><a class="btn" href="#/recap">${I.stats} Recap</a><button class="btn pri" data-do="newpl">${I.plus} Playlist baru</button></div>`)
+    return header('Koleksi', `${S.playlists.length + 1} playlist · ${loved.length} favorit · ${S.savedColl.length} tersimpan`, `<div class="btns"><a class="btn" href="#/recap">${I.stats} Recap</a><button class="btn" data-do="libexport" title="Unduh cadangan playlist & favorit">${I.save} Cadangkan</button><button class="btn" data-do="libimport" title="Pulihin dari file cadangan">${I.upload} Impor</button><button class="btn pri" data-do="newpl">${I.plus} Playlist baru</button></div>`)
       + shelf('Playlist', `<div class="grid">${card('#/loved', lovedArt(), 'Favorit', `${loved.length} lagu`, 'loved', 2)}${S.playlists
         .map((p, i) => card(`#/playlist/${p.id}`, plArt(p.ids), p.name, `${p.ids.filter((x) => T(x)).length} lagu`, p.id, i + 3)).join('')}
         <button class="card newcard" data-do="newpl"><span>${I.plus}</span><b>Playlist baru</b></button></div>`)
@@ -2310,9 +2327,80 @@ function markPlaying() {
 
 /* ================= playlist & favorit ================= */
 
-const savePlaylists = () => { saveTracks(); kv.set('playlists', S.playlists); renderLib(); };
-const saveLoved = () => { saveTracks(); kv.set('loved', [...S.loved]); renderLib(); };
-const savePlays = debounce(() => { saveTracks(); kv.set('plays', S.plays); renderLib(); }, 1000);
+const savePlaylists = () => { saveTracks(); kv.set('playlists', S.playlists); renderLib(); backupLib(); };
+const saveLoved = () => { saveTracks(); kv.set('loved', [...S.loved]); renderLib(); backupLib(); };
+const savePlays = debounce(() => { saveTracks(); kv.set('plays', S.plays); renderLib(); backupLib(); }, 1000);
+
+/* ---------- cadangan koleksi: playlist lama nggak ilang walau app di-update/dipasang ulang ---------- */
+// Isi koleksi yang dicadangkan (+ data lagunya, karena playlist cuma nyimpen id)
+function libSnapshot() {
+  const ids = new Set([...S.loved, ...S.playlists.flatMap((p) => p.ids), ...Object.keys(S.plays)]);
+  return {
+    v: 1, app: 'svara', at: Date.now(),
+    playlists: S.playlists, loved: [...S.loved], plays: S.plays, savedColl: S.savedColl,
+    subs: S.subs, podmeta: S.podMeta, tracks: [...S.tr.values()].filter((t) => ids.has(t.id)),
+  };
+}
+let libReady = false;
+const backupLib = debounce(() => {
+  if (!libReady) return; // jangan sampai koleksi kosong (belum dipulihin) nimpa cadangan
+  fetch('/api/lib/backup', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Svara-Lib': '1' }, body: JSON.stringify(libSnapshot()) }).catch(() => {});
+}, 2500);
+const libEmpty = (v) => !(v.playlists?.length || v.loved?.length || v.savedColl?.length || Object.keys(v.plays || {}).length);
+// Gabungin cadangan ke data yang ada: playlist dengan id sama dilewati, sisanya ditambah
+function mergeLib(v, b) {
+  for (const t of b.tracks || []) if (t?.id && (t.id.startsWith('yt:') || t.id.startsWith('pod:')) && !S.tr.has(t.id)) S.tr.set(t.id, { kind: 'song', ...t });
+  const have = new Set((v.playlists || []).map((p) => p.id));
+  const pls = (b.playlists || []).filter((p) => p?.id && Array.isArray(p.ids) && !have.has(p.id));
+  v.playlists = [...(v.playlists || []), ...pls];
+  v.loved = [...new Set([...(v.loved || []), ...(b.loved || [])])];
+  v.plays = { ...(b.plays || {}), ...(v.plays || {}) };
+  const hc = new Set((v.savedColl || []).map((x) => x?.id));
+  v.savedColl = [...(v.savedColl || []), ...(b.savedColl || []).filter((x) => x?.id && !hc.has(x.id))];
+  const hs = new Set((v.subs || []).map((x) => x?.id));
+  v.subs = [...(v.subs || []), ...(b.subs || []).filter((x) => x?.id && !hs.has(x.id))];
+  v.podmeta = { ...(b.podmeta || {}), ...(v.podmeta || {}) };
+  return pls.length;
+}
+async function persistLib(v) {
+  await Promise.all([
+    kv.set('playlists', v.playlists), kv.set('loved', v.loved), kv.set('plays', v.plays), kv.set('savedColl', v.savedColl),
+    kv.set('subs', v.subs), kv.set('podmeta', v.podmeta), kv.set('tracks', [...S.tr.values()]),
+  ]);
+}
+function exportLib() {
+  const blob = new Blob([JSON.stringify(libSnapshot(), null, 1)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `svara-koleksi-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Cadangan koleksi diunduh');
+}
+function importLib() {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = 'application/json,.json';
+  inp.onchange = async () => {
+    try {
+      const b = JSON.parse(await inp.files[0].text());
+      if (!b?.v || !Array.isArray(b.playlists)) throw new Error('bukan file cadangan Svara');
+      const v = { playlists: S.playlists, loved: [...S.loved], plays: S.plays, savedColl: S.savedColl, subs: S.subs, podmeta: S.podMeta };
+      const n = mergeLib(v, b);
+      Object.assign(S, { playlists: v.playlists, plays: v.plays, savedColl: v.savedColl, subs: v.subs, podMeta: v.podmeta });
+      S.loved = new Set(v.loved.filter((id) => T(id)));
+      S.savedColl.forEach(rememberColl);
+      await persistLib(v);
+      backupLib();
+      route(true);
+      renderLib();
+      toast(n ? `${n} playlist dipulihin` : 'Koleksi digabung, nggak ada playlist baru');
+    } catch (e) { toast(`Gagal impor: ${e.message}`); }
+  };
+  inp.click();
+}
 const saveLog = debounce(() => kv.set('log', S.log.map((e) => [e[0], e[1], Math.round(e[2])])), 3000);
 const saveFx = debounce(() => kv.set('fx', FX), 400);
 
@@ -2552,6 +2640,8 @@ document.addEventListener('click', (e) => {
     if (k === 'savecoll') return toggleSaveColl(cid);
     if (k === 'save') return saveOffline(T(d.closest('[data-id]').dataset.id));
     if (k === 'newpl') return newPlaylist();
+    if (k === 'libexport') return exportLib();
+    if (k === 'libimport') return importLib();
     if (k === 'radio') { S.radio = !S.radio; kv.set('radio', S.radio); toast(S.radio ? 'Radio otomatis nyala' : 'Radio otomatis mati'); renderQueue(); return ensureRadio(); }
     if (k === 'libf') { libFilter = d.dataset.f; return renderLib(); }
     if (k === 'libmini') {
@@ -3435,14 +3525,92 @@ async function pollRemote() {
 for (const ev of ['play', 'pause']) onAudio(ev, () => pushRemote());
 window.addEventListener('pagehide', () => kv.set('state', stateObj()));
 
+/* ---------- baris geser (playlist, album, mood, chip): panah + seret mouse di desktop ---------- */
+// Di desktop scrollbar barisnya disembunyiin dan roda mouse cuma gerak atas-bawah, jadi isi baris
+// yang kepotong nggak bisa digeser dan nggak ada tanda kalau masih ada isinya.
+const HS_SEL = '.row, .hchips, .un-chips';
+const hsRO = 'ResizeObserver' in window ? new ResizeObserver((es) => es.forEach((e) => hsUpdate(e.target))) : null;
+function hsUpdate(sc) {
+  const w = sc.parentElement;
+  if (!w?.classList.contains('hs')) return;
+  const max = sc.scrollWidth - sc.clientWidth;
+  w.classList.toggle('can-l', sc.scrollLeft > 4);
+  w.classList.toggle('can-r', sc.scrollLeft < max - 4);
+}
+function hsGo(sc, dir) {
+  // Geser kira-kira selebar yang kelihatan, sisain satu kartu biar tetap nyambung
+  const step = Math.max(160, sc.clientWidth * 0.8);
+  sc.scrollBy({ left: dir * step, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+function hsDrag(sc) {
+  let x0 = 0, l0 = 0, moved = false, id = null;
+  sc.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || sc.scrollWidth <= sc.clientWidth) return;
+    x0 = e.clientX; l0 = sc.scrollLeft; moved = false; id = e.pointerId;
+  });
+  sc.addEventListener('pointermove', (e) => {
+    if (id !== e.pointerId) return;
+    const dx = e.clientX - x0;
+    if (!moved && Math.abs(dx) < 6) return;
+    if (!moved) { moved = true; sc.setPointerCapture(id); sc.classList.add('dragging'); }
+    sc.scrollLeft = l0 - dx;
+  });
+  const end = (e) => {
+    if (id !== e.pointerId) return;
+    id = null;
+    sc.classList.remove('dragging');
+  };
+  sc.addEventListener('pointerup', end);
+  sc.addEventListener('pointercancel', end);
+  // Habis diseret jangan kebuka kartunya
+  sc.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
+  sc.addEventListener('dragstart', (e) => { if (id !== null && moved) e.preventDefault(); });
+}
+function hsEnhance() {
+  for (const sc of document.querySelectorAll(HS_SEL)) {
+    if (sc.dataset.hs || sc.closest('.hs')) continue;
+    sc.dataset.hs = '1';
+    const w = document.createElement('div');
+    w.className = `hs${sc.classList.contains('row') ? ' hs-row' : ''}`;
+    sc.before(w);
+    w.append(sc);
+    w.insertAdjacentHTML('beforeend', `<button class="hs-btn l" type="button" tabindex="-1" title="Geser ke kiri" aria-label="Geser ke kiri">${I.chevL}</button><button class="hs-btn r" type="button" tabindex="-1" title="Geser ke kanan" aria-label="Geser ke kanan">${I.chevR}</button>`);
+    w.querySelector('.hs-btn.l').addEventListener('click', () => hsGo(sc, -1));
+    w.querySelector('.hs-btn.r').addEventListener('click', () => hsGo(sc, 1));
+    sc.addEventListener('scroll', () => hsUpdate(sc), { passive: true });
+    hsDrag(sc);
+    hsRO?.observe(sc);
+    hsUpdate(sc);
+  }
+}
+let hsRaf = 0;
+new MutationObserver(() => { if (!hsRaf) hsRaf = requestAnimationFrame(() => { hsRaf = 0; hsEnhance(); }); })
+  .observe(document.body, { childList: true, subtree: true });
+window.addEventListener('resize', debounce(() => document.querySelectorAll('.hs > [data-hs]').forEach(hsUpdate), 150));
+
 async function init() {
-  const keys = ['state', 'playlists', 'loved', 'plays', 'tracks', 'yt', 'subs', 'podmeta', 'podpos', 'podDone', 'rate', 'savedColl', 'recentQ', 'feed', 'autoplay', 'radio', 'log', 'fx', 'skips'];
-  const v = Object.fromEntries(await Promise.all(keys.map(async (k) => [k, await kv.get(k)])));
+  const keys = ['state', 'playlists', 'loved', 'plays', 'tracks', 'yt', 'subs', 'podmeta', 'podpos', 'podDone', 'rate', 'savedColl', 'recentQ', 'feed', 'autoplay', 'radio', 'log', 'fx', 'skips', 'libInit'];
+  const v = Object.fromEntries(await Promise.all(keys.map(async (k) => [k, await kv.get(k).catch(() => undefined)])));
   for (const t of [...(v.yt || []), ...(v.tracks || [])]) {
     if (!t?.id || !(t.id.startsWith('yt:') || t.id.startsWith('pod:'))) continue;
     if (!t.kind) t.kind = 'song';
     S.tr.set(t.id, t);
   }
+  // Penyimpanan WebView kosong (app baru di-update/dipasang ulang, data WebView keapus):
+  // pulihin playlist & favorit dari cadangan di folder data app
+  let restored = 0;
+  if (!v.libInit && libEmpty(v)) {
+    try {
+      const b = await api('/api/lib/backup');
+      if (b?.v && !libEmpty(b)) {
+        mergeLib(v, b);
+        await persistLib(v);
+        restored = (v.playlists?.length || 0) + (v.loved?.length ? 1 : 0);
+      }
+    } catch {}
+  }
+  kv.set('libInit', 1);
+  navigator.storage?.persist?.().catch(() => {}); // minta browser jangan buang data koleksi
   S.playlists = v.playlists || [];
   S.loved = new Set((v.loved || []).filter((id) => T(id)));
   S.plays = v.plays || {};
@@ -3497,6 +3665,9 @@ async function init() {
     toast('Server Svara belum nyala. Jalanin ./senandung di Terminal');
   }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  libReady = true;
+  backupLib();
+  if (restored) toast('Koleksi lama kamu udah dipulihin');
   pushRemote();
   pollRemote();
 }

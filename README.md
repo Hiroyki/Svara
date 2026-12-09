@@ -287,6 +287,7 @@ Same interface, same features, same library format on every platform. Only the s
 ### 💛 Yours
 - **Library**: liked songs, playlists, albums, artists
 - **Save the queue** as a playlist in one click
+- **Library backup**: playlists and likes are backed up automatically and come back after an update or reinstall; export or import a backup file any time
 - **Offline songs** saved to your Music folder
 - **Svara Recap**: minutes listened, top songs and artists, streaks
 - **Story cards** to share what you're playing
@@ -356,7 +357,7 @@ As normal audio files you can also play elsewhere: <code>Music/Senandung</code> 
 <details>
 <summary><b>How do I update?</b></summary>
 <br>
-Download the newest installer, package or APK from <a href="https://github.com/Hiroyki/Svara/releases">Releases</a> and install over the old one. Your library stays.
+Download the newest installer, package or APK from <a href="https://github.com/Hiroyki/Svara/releases">Releases</a> and install over the old one. Your library stays: Svara also keeps a backup of your playlists and likes outside the app, and restores it by itself if an update or reinstall leaves the library empty. To move your library to another computer, use <b>Cadangkan</b> (export) and <b>Impor</b> (import) on the Koleksi page.
 </details>
 
 <details>
@@ -374,7 +375,7 @@ Svara's own window needs WebKitGTK. On Debian or Ubuntu: <code>sudo apt install 
 <details>
 <summary><b>A song won't play. What now?</b></summary>
 <br>
-YouTube changes things from time to time; a newer Svara release usually fixes it. On macOS the log lives at <code>~/Library/Logs/Svara.log</code>, on Windows at <code>%LOCALAPPDATA%\Senandung\senandung.log</code>, on Linux at <code>~/.local/share/svara/svara.log</code>. On Android, <code>adb logcat -s python.stderr python.stdout Svara</code> shows it. Please attach it when you open an issue.
+Svara retries a failed song once with a fresh link and tries other YouTube clients before it skips. If a song still won't play, YouTube may have changed something; a newer Svara release usually fixes it. On macOS the log lives at <code>~/Library/Logs/Svara.log</code>, on Windows at <code>%LOCALAPPDATA%\Senandung\senandung.log</code>, on Linux at <code>~/.local/share/svara/svara.log</code>. On Android, <code>adb logcat -s python.stderr python.stdout Svara</code> shows it. Please attach it when you open an issue.
 </details>
 
 ## 🔧 How it works

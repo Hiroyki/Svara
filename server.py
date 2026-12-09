@@ -33,6 +33,16 @@ elif sys.platform == 'darwin':
     CACHE = Path.home() / 'Library' / 'Caches' / 'putar'
 else:
     CACHE = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'svara'
+# Data yang wajib awet (cadangan koleksi): jangan di folder cache/runtime yang dibuang pas update
+if os.environ.get('PUTAR_DATA_DIR'):
+    DATA_DIR = Path(os.environ['PUTAR_DATA_DIR'])
+elif sys.platform == 'win32':
+    DATA_DIR = Path(os.environ.get('LOCALAPPDATA') or Path.home() / 'AppData' / 'Local') / 'Senandung'
+elif sys.platform == 'darwin':
+    DATA_DIR = Path.home() / 'Library' / 'Application Support' / 'Svara'
+else:
+    DATA_DIR = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share') / 'svara'
+LIB_BACKUP = DATA_DIR / 'library.json'
 AUDIO_CACHE = CACHE / 'audio'
 IMG_CACHE = CACHE / 'img'
 SAVE_DIR = Path(os.environ.get('PUTAR_SAVE_DIR', Path.home() / 'Music' / 'Senandung'))
@@ -44,6 +54,8 @@ CACHE_LIMIT = int(os.environ.get('PUTAR_CACHE_MB') or (300 if LIGHT else 1024)) 
 VID_RE = re.compile(r'^[A-Za-z0-9_-]{11}$')
 IMG_HOSTS = ('.googleusercontent.com', '.ytimg.com', '.ggpht.com', '.mzstatic.com')
 UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'
+# Cuma format yang bisa dialirin langsung (https); HLS/m3u8 nggak bisa diputar lewat proxy ini
+AUDIO_FORMAT = 'bestaudio[ext=m4a][protocol^=http]/bestaudio[protocol^=http]'
 TYPES = {'.m4a': 'audio/mp4', '.webm': 'audio/webm', '.opus': 'audio/ogg', '.mp3': 'audio/mpeg'}
 
 # App Windows bawa Python + yt_dlp sendiri, nggak ada perintah yt-dlp di PATH
@@ -55,27 +67,43 @@ FFMPEG = shutil.which('ffmpeg')
 # Opsional: pakai login YouTube dari browser (mis. PUTAR_COOKIES=chrome) buat lagu yang minta login
 COOKIES = os.environ.get('PUTAR_COOKIES', '').strip()
 
-for d in (AUDIO_CACHE, IMG_CACHE):
+for d in (AUDIO_CACHE, IMG_CACHE, DATA_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
 
-def ytdlp_python():
-    """Python milik instalasi yt-dlp (brew pakai venv sendiri), biar bisa `import yt_dlp`."""
-    if INPROC:
-        return 'inproc'
-    if BUNDLED_PY:
-        return BUNDLED_PY
-    if not YTDLP:
-        return None
+def can_import(py, flags):
     try:
-        first = Path(YTDLP).resolve().read_text(errors='ignore').splitlines()[0]
-        if first.startswith('#!') and 'python' in first:
-            py = first[2:].strip().split()[0]
-            if subprocess.run([py, '-c', 'import yt_dlp'], capture_output=True).returncode == 0:
-                return py
+        return subprocess.run([py, *flags, '-c', 'import yt_dlp'], capture_output=True, timeout=60).returncode == 0
     except Exception:
-        pass
-    return None
+        return False
+
+
+def ytdlp_python():
+    """Python milik instalasi yt-dlp (brew pakai venv sendiri), biar bisa `import yt_dlp`.
+
+    Balikin (python, flag). Worker dijalanin pakai -I (aman dari file nyasar di folder kerja),
+    tapi -I juga matiin site-packages user, jadi yt-dlp hasil `pip install --user` nggak kebaca
+    dan semua lagu gagal ("worker yt-dlp mati"). Kalau gitu cukup -E (abaikan env PYTHON*),
+    dan folder kerja worker diset ke folder app."""
+    if INPROC:
+        return 'inproc', []
+    cands = []
+    if BUNDLED_PY:
+        cands.append(BUNDLED_PY)
+    elif YTDLP:
+        try:
+            first = Path(YTDLP).resolve().read_text(errors='ignore').splitlines()[0]
+            if first.startswith('#!') and 'python' in first:
+                cands.append(first[2:].strip().split()[0])
+        except Exception:
+            pass
+        if sys.executable:
+            cands.append(sys.executable)  # yt-dlp dari pip: biasanya kebaca Python yang sama
+    for py in cands:
+        for flags in (['-I'], ['-E']):
+            if can_import(py, flags):
+                return py, flags
+    return None, []
 
 
 # ---------- pool worker yt-dlp (nyala terus = resolve ~1 detik) ----------
@@ -86,7 +114,7 @@ class InprocWorker:
     def __init__(self):
         import ytworker
         self.mod = ytworker
-        self.ydl = ytworker.make_ydl()
+        self.ydl = ytworker.Ladder()
         self.p = self
 
     def poll(self):
@@ -97,32 +125,39 @@ class InprocWorker:
 
 
 class Worker:
-    def __new__(cls, py):
+    def __new__(cls, py, flags=()):
         if py == 'inproc':
             return InprocWorker()
         return super().__new__(cls)
 
-    def __init__(self, py):
+    def __init__(self, py, flags=('-I',)):
         env = dict(os.environ)
         if COOKIES:
             env['PUTAR_COOKIES'] = COOKIES
-        self.p = subprocess.Popen([py, '-X', 'utf8', '-I', str(ROOT / 'ytworker.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  stderr=subprocess.DEVNULL, text=True, bufsize=1, env=env)
+        self.p = subprocess.Popen([py, '-X', 'utf8', *flags, str(ROOT / 'ytworker.py')], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL, text=True, encoding='utf-8', bufsize=1, env=env, cwd=str(ROOT))
 
     def ask(self, vid):
         self.p.stdin.write(json.dumps({'vid': vid}) + '\n')
         self.p.stdin.flush()
-        line = self.p.stdout.readline()
-        if not line:
-            raise RuntimeError('worker yt-dlp mati')
-        return json.loads(line)
+        # Balasan diawali penanda; baris lain (cetakan nyasar dari yt-dlp) dilewatin,
+        # dulu baris kayak gitu bikin json.loads gagal dan lagunya dibilang gagal
+        while True:
+            line = self.p.stdout.readline()
+            if not line:
+                raise RuntimeError('worker yt-dlp mati')
+            if line.startswith(REPLY):
+                return json.loads(line[len(REPLY):])
+
+
+REPLY = '@@svara '
 
 
 class Resolver:
     """Ngubah video id jadi URL audio langsung. Ada cache, dedupe, dan jalur prioritas buat klik."""
 
     def __init__(self):
-        self.py = ytdlp_python()
+        self.py, self.flags = ytdlp_python()
         self.idle = queue.Queue()
         # Tiap worker = satu YoutubeDL (di desktop satu proses Python ~70 MB), jadi jangan kebanyakan
         self.size = (2 if LIGHT else 3) if self.py else 0
@@ -133,26 +168,45 @@ class Resolver:
         self.inflight = {}
         self.lock = threading.Lock()
 
-    def _run(self, vid):
-        if not self.py:
-            cmd = [YTDLP, '--no-playlist', '--quiet', '--no-warnings', '-J', '-f', 'bestaudio[ext=m4a]/bestaudio',
-                   f'https://music.youtube.com/watch?v={vid}']
+    def _cli(self, vid):
+        """Mode lambat: satu proses yt-dlp per lagu. Dipakai kalau worker nggak bisa nyala."""
+        if not YTDLP or YTDLP == 'inproc':
+            return {'ok': False, 'error': 'yt-dlp nggak bisa dijalanin'}
+        base = [YTDLP] if not BUNDLED_PY else [BUNDLED_PY, '-m', 'yt_dlp']
+        err = 'yt-dlp gagal'
+        for url, client in ((f'https://music.youtube.com/watch?v={vid}', None if COOKIES else 'visionos'),
+                            (f'https://www.youtube.com/watch?v={vid}', None)):
+            cmd = [*base, '--no-playlist', '--quiet', '--no-warnings', '-J', '-f', AUDIO_FORMAT, url]
+            if client:
+                cmd[1:1] = ['--extractor-args', f'youtube:player_client={client}']
             if COOKIES:
                 cmd[1:1] = ['--cookies-from-browser', COOKIES]
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', timeout=120)
+            except Exception as e:
+                err = str(e)
+                continue
             if r.returncode != 0:
-                return {'ok': False, 'error': (r.stderr or 'yt-dlp gagal').strip().splitlines()[-1]}
+                err = ((r.stderr or '').strip().splitlines() or ['yt-dlp gagal'])[-1]
+                continue
             i = json.loads(r.stdout)
             return {'ok': True, 'url': i['url'], 'headers': i.get('http_headers') or {}, 'ext': i.get('ext') or 'm4a',
-                    'size': i.get('filesize') or 0, 'duration': i.get('duration') or 0}
+                    'size': i.get('filesize') or i.get('filesize_approx') or 0, 'duration': i.get('duration') or 0}
+        return {'ok': False, 'error': err}
+
+    def _run(self, vid):
+        if not self.py:
+            return self._cli(vid)
         w = self.idle.get()
         try:
             if w is None or w.p.poll() is not None:
-                w = Worker(self.py)
+                w = Worker(self.py, self.flags)
             return w.ask(vid)
         except Exception as e:
             w = None
-            return {'ok': False, 'error': str(e)}
+            # Worker mati (mis. yt-dlp rusak/ke-update di tengah jalan): coba sekali lewat CLI
+            res = self._cli(vid)
+            return res if res.get('ok') else {'ok': False, 'error': str(e) if 'nggak bisa' in res.get('error', '') else res['error']}
         finally:
             self.idle.put(w)
 
@@ -163,7 +217,7 @@ class Resolver:
             w = self.idle.get()
             try:
                 if w is None:
-                    w = Worker(self.py)
+                    w = Worker(self.py, self.flags)
                 w.ask(vid)
             except Exception:
                 w = None
@@ -324,25 +378,36 @@ def download(vid, urgent=False):
         _dl_running.add(vid)
     tmp = AUDIO_CACHE / f'{vid}.part'
     try:
-        size = 0
-        ext = 'm4a'
-        pos = 0
-        with open(tmp, 'wb') as f:
-            while True:
-                end = pos + 8 * 1024 * 1024 - 1
-                info, r = fetch_media(vid, f'bytes={pos}-{end}', urgent=urgent)
-                with r:
-                    total = r.headers.get('Content-Range', '').split('/')[-1]
+        for attempt in range(2):
+            size = 0
+            ext = 'm4a'
+            pos = 0
+            mixed = False
+            with open(tmp, 'wb') as f:
+                while True:
+                    end = pos + 8 * 1024 * 1024 - 1
+                    info, r = fetch_media(vid, f'bytes={pos}-{end}', urgent=urgent)
+                    with r:
+                        total = r.headers.get('Content-Range', '').split('/')[-1]
+                        chunk = r.read()
                     if total.isdigit():
+                        # URL diresolve ulang di tengah jalan dan dapet file lain (ukuran beda):
+                        # jangan disambung, file campuran nggak bisa diputar dan nyangkut di cache
+                        if size and int(total) != size:
+                            mixed = True
+                            break
                         size = int(total)
-                    chunk = r.read()
-                if pos == 0:
-                    chunk = bytes(fix_moov(bytearray(chunk)))
-                ext = info.get('ext') or ext
-                f.write(chunk)
-                pos += len(chunk)
-                if not chunk or (size and pos >= size):
-                    break
+                    if pos == 0:
+                        chunk = bytes(fix_moov(bytearray(chunk)))
+                    ext = info.get('ext') or ext
+                    f.write(chunk)
+                    pos += len(chunk)
+                    if not chunk or (size and pos >= size):
+                        break
+            if not mixed:
+                break
+        if mixed or (size and pos < size) or pos < 1024:
+            raise RuntimeError('unduhan lagu nggak utuh')
         dest = AUDIO_CACHE / f'{vid}.{ext}'
         tmp.replace(dest)
         threading.Thread(target=prune_cache, daemon=True).start()
@@ -368,9 +433,10 @@ def fetch_head(vid):
     with urllib.request.urlopen(req, timeout=20) as r:
         total = r.headers.get('Content-Range', '').split('/')[-1]
         data = r.read()
-    if total.isdigit():
-        info['size'] = int(total)
-    _heads[vid] = bytes(fix_moov(bytearray(data)))
+    if not total.isdigit():
+        return
+    info['size'] = int(total)
+    _heads[vid] = (bytes(fix_moov(bytearray(data))), int(total))
     while len(_heads) > (12 if LIGHT else 30):
         _heads.pop(next(iter(_heads)))
 
@@ -1000,6 +1066,44 @@ def save_track(meta):
     return str(dest)
 
 
+# ---------- cadangan koleksi (playlist, favorit, dll) di luar penyimpanan WebView ----------
+# Koleksi utamanya di IndexedDB WebView. Itu bisa kosong sendiri: data WebView keapus, app dipasang
+# ulang, port/alamat berubah, atau pindah dari versi lama. Jadi tiap ada perubahan, salinannya
+# disimpan ke file di folder data app; kalau WebView-nya kosong, koleksi dipulihin dari sini.
+
+_lib_lock = threading.Lock()
+
+
+def load_lib_backup():
+    for p in (LIB_BACKUP, LIB_BACKUP.with_suffix('.prev.json')):
+        try:
+            d = json.loads(p.read_text(encoding='utf-8'))
+            if isinstance(d, dict) and d.get('v'):
+                return d
+        except Exception:
+            continue
+    return {}
+
+
+def save_lib_backup(d):
+    if not isinstance(d, dict) or not d.get('v') or not isinstance(d.get('playlists'), list):
+        raise ValueError('format cadangan nggak valid')
+    d['savedAt'] = int(time.time() * 1000)
+    raw = json.dumps(d, ensure_ascii=False)
+    with _lib_lock:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        # Salinan sebelumnya disimpan juga, jaga-jaga file utama rusak
+        if LIB_BACKUP.exists():
+            try:
+                shutil.copyfile(LIB_BACKUP, LIB_BACKUP.with_suffix('.prev.json'))
+            except OSError:
+                pass
+        tmp = LIB_BACKUP.with_suffix('.tmp')
+        tmp.write_text(raw, encoding='utf-8')
+        os.replace(tmp, LIB_BACKUP)
+    return {'ok': True, 'at': d['savedAt']}
+
+
 # ---------- remote: app lain di Mac ini (mis. Nusa) bisa milih lagu ----------
 
 class Remote:
@@ -1132,16 +1236,23 @@ class Handler(SimpleHTTPRequestHandler):
         # Episode panjang nggak diunduh penuh: cukup di-stream, biar koneksi nggak rebutan
         if (info.get('duration') or 0) < 900:
             bg(download, vid)
-        size = info.get('size') or 0
-        head = _heads.get(vid)
+        head, size = _heads.get(vid) or (None, 0)
         rng = self.headers.get('Range') or 'bytes=0-'
         m = re.match(r'bytes=(\d+)-$', rng)
+        r = None
         if head and size and m and int(m.group(1)) < len(head):
             # Bagian awal dari memori dulu, sisanya nyusul dari YouTube.
             # Buka koneksi lanjutan DULU (dengan retry) supaya kegagalan masih bisa diulang
             # sebelum ada byte yang dikirim ke pemutar.
-            start = int(m.group(1))
             info2, r = fetch_media(vid, f'bytes={len(head)}-', urgent=True)
+            if (r.headers.get('Content-Range') or '').split('/')[-1] != str(size):
+                # Awalan di memori dari file lain (URL-nya udah diresolve ulang). Kalau disambung,
+                # hasilnya file rusak dan lagunya "gagal diputar". Buang, alirin biasa aja.
+                r.close()
+                r = None
+                _heads.pop(vid, None)
+        if r is not None:
+            start = int(m.group(1))
             try:
                 self.send_response(206)
                 self.send_header('Content-Type', TYPES.get('.' + info2['ext'], 'audio/mp4'))
@@ -1200,6 +1311,9 @@ class Handler(SimpleHTTPRequestHandler):
             if action == 'state':
                 return self.json(remote.state)
             return self.json({'error': 'nggak dikenal'}, 404)
+
+        if group == 'lib' and action == 'backup':
+            return self.json(load_lib_backup())
 
         if group == 'lyrics':
             return self.json(lyrics(arg('artist'), arg('title'), arg('album'), float(arg('duration') or 0)))
@@ -1263,6 +1377,16 @@ class Handler(SimpleHTTPRequestHandler):
             return self.json({'ok': True})
 
         if action == 'stream' and VID_RE.match(rest):
+            if arg('retry'):
+                # Pemutar gagal muter lagu ini: buang URL, awalan, dan cache yang mungkin rusak
+                resolver.forget(rest)
+                _heads.pop(rest, None)
+                c = cached_audio(rest)
+                if c:
+                    try:
+                        c.unlink()
+                    except OSError:
+                        pass
             p = cached_audio(rest) or saved_path(rest)
             if p:
                 os.utime(p)
@@ -1306,6 +1430,18 @@ class Handler(SimpleHTTPRequestHandler):
             else:
                 remote.state = body
             return self.json({'ok': True})
+        if self.path == '/api/lib/backup':
+            # Header khusus = browser wajib minta izin CORS dulu, jadi situs lain nggak bisa nimpa cadangan
+            if self.headers.get('X-Svara-Lib') != '1':
+                return self.json({'error': 'ditolak'}, 403)
+            try:
+                n = int(self.headers.get('Content-Length') or 0)
+                if n > 50 * 1024 * 1024:
+                    return self.json({'error': 'kebesaran'}, 413)
+                body = json.loads(self.rfile.read(n) or b'{}')
+                return self.json(save_lib_backup(body))
+            except Exception as e:
+                return self.json({'error': str(e)}, 400)
         if self.path != '/api/yt/save':
             return self.json({'error': 'nggak dikenal'}, 404)
         try:

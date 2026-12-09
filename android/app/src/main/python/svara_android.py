@@ -15,6 +15,8 @@ def start(web_dir, cache_dir, save_dir, saved_index, port):
         'PUTAR_CACHE_DIR': cache_dir,
         'PUTAR_SAVE_DIR': save_dir,
         'PUTAR_SAVED_INDEX': saved_index,
+        # Cadangan koleksi di folder files app (awet), bukan di cache yang bisa dibersihin sistem
+        'PUTAR_DATA_DIR': os.path.dirname(saved_index),
         # Nggak bisa bikin proses Python baru di Android: yt-dlp jalan di proses ini
         'PUTAR_INPROC': '1',
         # Nggak ada Deno/Node: pakai client YouTube yang nggak butuh runtime JS
