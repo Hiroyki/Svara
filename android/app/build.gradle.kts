@@ -5,7 +5,7 @@ plugins {
     id("com.chaquo.python")
 }
 
-val svaraVersion = "2.0.0"
+val svaraVersion = "2.1.0"
 val repoRoot = rootProject.projectDir.parentFile
 
 android {
@@ -16,7 +16,7 @@ android {
         applicationId = "site.faquloh.svara"
         minSdk = 24
         targetSdk = 36
-        versionCode = 20000
+        versionCode = 20100
         versionName = svaraVersion
         // Cuma arm64 (semua HP Android modern); Python 3.12 di Chaquopy nggak ada versi ARM 32-bit.
         // x86_64 cuma buat emulator, jadi nggak ikut di APK rilis biar lebih kecil. Nyalain pakai:

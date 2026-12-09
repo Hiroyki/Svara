@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")"
 
-VERSION=2.0.0
+VERSION=2.1.0
 PYTHON=3.13.9
 DENO=2.9.8
 FFMPEG=9.1

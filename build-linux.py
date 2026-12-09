@@ -23,7 +23,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VERSION = '2.0.0'
+VERSION = '2.1.0'
 PYTHON = '3.13.18'
 PBS = '20261110'  # rilis python-build-standalone
 DENO = '2.9.8'

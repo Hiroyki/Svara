@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [2.1.0](https://github.com/Hiroyki/Svara/releases/tag/v2.1.0) · 2026-12-09
 
 ### Added
 - Android app (Android 7.0+, arm64): the same interface in a WebView with the Python server running inside the app (Chaquopy). Background playback with a media notification and lock-screen, headset and Bluetooth controls; offline songs saved to Music/Svara; story cards through the Android share sheet.

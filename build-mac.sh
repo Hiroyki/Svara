@@ -10,7 +10,7 @@ trap 'rm -rf "$WORK"' EXIT
 APP="$WORK/Svara.app"
 rm -rf dist && mkdir -p dist "$APP/Contents/MacOS" "$APP/Contents/Resources/web" "$WORK/AppIcon.iconset"
 
-VERSION=2.0.0
+VERSION=2.1.0
 PYTHON=3.13.18
 PBS=20261110   # rilis python-build-standalone
 DENO=2.9.8
